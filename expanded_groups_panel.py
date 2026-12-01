@@ -86,7 +86,7 @@ from expanded_groups_data import (LAST_ASSIGN_PATH, PENDING_TARGET_PATH, ORDER_R
                                    SELECTION_REPORT_PATH, SELECTION_REPORT_ACTION, ADD_SECTION_PENDING_PATH)
 from expanded_groups_dbus import select_by_id_live, run_extension_live, set_hidden_live, set_locked_live, quiet_stderr
 
-VERSION = "3.21.0"
+VERSION = "3.22.0"
 
 # Pause between a live D-Bus select and the extension run that acts on it.
 LIVE_ACTION_PAUSE = 0.05
@@ -171,6 +171,7 @@ class ExpandedGroupsPanel:
                 self.window = host_window
                 self.widget = self.build_content()
                 self.tree.connect("key-press-event", self.on_key_press)
+                host_window.connect("focus-in-event", self.on_focus_in)
                 GLib.timeout_add(500, self.poll_assign)
 
     def build_dialog(self):
@@ -178,6 +179,7 @@ class ExpandedGroupsPanel:
         win.set_default_size(360, 460)
         win.connect("destroy", self.on_destroy)
         win.connect("key-press-event", self.on_key_press)
+        win.connect("focus-in-event", self.on_focus_in)
         self.window = win
 
         # Claims single-instance status for this launcher's "already open?"
@@ -725,7 +727,7 @@ class ExpandedGroupsPanel:
         turn_on = not all(self.state_of(i)[which] for i in clicked)
         ids = list(dict.fromkeys(i for k, r, _ in (rows or [(kind, item_id, None)])
                                  for i in self.members(k, r)))
-        select_by_id_live(ids)
+        self.select_live(ids)
         if which == 'hidden':
             ok = set_hidden_live(turn_on)
         else:
@@ -878,10 +880,20 @@ class ExpandedGroupsPanel:
                 if node_id not in seen:
                     seen.add(node_id)
                     ids.append(node_id)
-        select_by_id_live(ids)
+        self.select_live(ids)
         self.show_status(f"Selected {len(ids)} object(s) in {len(paths)} row(s)")
 
-    def highlight_canvas_selection(self):
+    def select_live(self, ids):
+        self.sent_ids = set(ids)
+        return select_by_id_live(ids)
+
+    def on_focus_in(self, *args):
+        # Inkscape sends no selection-changed signal, so ask when the user comes back to this panel.
+        if self.tree.get_mapped():
+            GLib.idle_add(self.highlight_canvas_selection, True)
+        return False
+
+    def highlight_canvas_selection(self, auto=False):
         """Select the rows of the objects selected on the canvas (Inkscape
         can't tell this window when its selection changes, so it is asked)."""
         try:
@@ -889,13 +901,19 @@ class ExpandedGroupsPanel:
         except OSError:
             pass
         if not run_extension_live(SELECTION_REPORT_ACTION):
-            self.show_status("Could not reach Inkscape to read its selection")
+            if not auto:
+                self.show_status("Could not reach Inkscape to read its selection")
             return
         try:
             with open(SELECTION_REPORT_PATH) as f:
-                wanted = set(json.load(f).get('ids', []))
+                report = json.load(f)
+            wanted = set(report.get('ids', []))
         except (OSError, ValueError):
-            self.show_status("Could not read Inkscape's selection")
+            if not auto:
+                self.show_status("Could not read Inkscape's selection")
+            return
+        # Automatic runs leave the rows alone when the canvas holds what this panel selected.
+        if auto and (not wanted or set(report.get('selected', [])) == getattr(self, 'sent_ids', None)):
             return
         if not wanted:
             self.show_status("Nothing is selected on the canvas")
@@ -1009,7 +1027,7 @@ class ExpandedGroupsPanel:
 
         if kind in ("group", "order", "section"):
             ids = self.members(kind, item_id)
-            select_by_id_live(ids)
+            self.select_live(ids)
             name = {"order": "Stitch Order", "section": self.store[it][COL_NAME]}.get(kind, item_id)
             self.show_status(f"Selected {len(ids)} object(s) in “{name}”")
         else:
@@ -1156,7 +1174,7 @@ class ExpandedGroupsPanel:
                 n = len(gone)
                 self.show_status(f"Removed {n} row(s) of object(s) no longer in the drawing")
                 return
-        select_by_id_live(ids)
+        self.select_live(ids)
         time.sleep(LIVE_ACTION_PAUSE)
         if run_extension_live(ORDER_REMOVE_ACTION):
             what = self.name_of(ids[0]) if len(ids) == 1 else f"{len(ids)} objects"

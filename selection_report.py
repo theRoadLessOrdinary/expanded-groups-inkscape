@@ -22,7 +22,7 @@ class SelectionReport(inkex.EffectExtension):
                     ids.append(node_id)
         tmp = SELECTION_REPORT_PATH + '.tmp'
         with open(tmp, 'w') as f:
-            json.dump({'ids': ids}, f)
+            json.dump({'ids': ids, 'selected': [e.get('id') for e in self.svg.selection.values()]}, f)
         os.replace(tmp, SELECTION_REPORT_PATH)
 
 
