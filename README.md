@@ -4,6 +4,8 @@ An Inkscape extension for tagging scattered, non-adjacent objects with one
 or more shared virtual group names, without moving them in the document
 or using Inkscape's native `<g>` grouping.
 
+![Expanded Groups demo](docs/demo.gif)
+
 **Built for [Ink/Stitch](https://inkstitch.org/) users.** Machine embroidery
 designs are often built from many small objects (satin columns, fills,
 running stitches) spread across nested native groups, and the objects that
@@ -30,7 +32,7 @@ An object can belong to more than one group at once.
 
 ## Using it
 
-Two menu entries appear under **Extensions > Expanded Groups**:
+Two menu entries appear under **Extensions > Map's Edge Tools > General > Groups**:
 
 - **Assign To Group...** Select objects on the canvas, run this, and type
   a name. That name is added to whatever groups those objects already
